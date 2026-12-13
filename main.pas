@@ -53,6 +53,8 @@ type
     FDownloadThreads: array of TDownloadThread;
     FInstallThread: TThread;
     FTempDir: string;
+    { 离线载荷目录：exe 同级的 payload\。存在同名文件时直接复制，不再联网下载 }
+    FLocalPayloadDir: string;
     FIsDownloading: Boolean;
     FIsInstalling: Boolean;
     FCancelled: Boolean;
@@ -64,6 +66,8 @@ type
     procedure OnDownloadProgress(Sender: TObject; Percent: Integer;
       DownloadedKB, TotalKB: Int64);
     procedure StartDownloads;
+    { 若 payload\ 下已有该运行时，复制到临时目录并返回 True（不再下载） }
+    function TryUseLocalPayload(RTIdx: Integer): Boolean;
     procedure StartInstall;
     procedure OnInstallComplete(Sender: TObject);
     function GetSelectedIndices: TIntegerArray;
@@ -318,6 +322,12 @@ begin
 
   FTempDir := GetTempDir;
   ForceDirectories(FTempDir);
+
+  { 离线载荷目录：与 exe 同级的 payload\。
+    有就全本地复制，没有就退回原来的联网下载 —— 两种形态共用同一个 exe。 }
+  FLocalPayloadDir := IncludeTrailingPathDelimiter(
+    ExtractFilePath(ExpandFileName(ParamStr(0)))) + 'payload';
+
   FIsDownloading := False;
   FCancelled := False;
 
@@ -327,15 +337,20 @@ begin
   clbRuntimes.Items.Clear;
   for i := 0 to High(FAllRuntimes) do
   begin
-    if FAllRuntimes[i].Is64BitOnly and not Is64 then Continue;
+    if not VisibleOnHost(FAllRuntimes[i], Is64) then Continue;
     clbRuntimes.Items.Add(Format('[%s] %s (~%dMB)',
       [FAllRuntimes[i].Category, FAllRuntimes[i].Name, FAllRuntimes[i].SizeMB]));
     clbRuntimes.Checked[clbRuntimes.Items.Count - 1] := FAllRuntimes[i].DefaultSelected;
   end;
 
   UpdateTotalSize;
-  Log('FullWinRT v1.0 已启动');
+  Log('FullWinRT v1.1 已启动');
+  Log('主机架构: ' + HostArchName + '（ARM64 专属项按此过滤）');
   Log('临时目录: ' + FTempDir);
+  if DirectoryExists(FLocalPayloadDir) then
+    Log('离线载荷: ' + FLocalPayloadDir + '（命中则不再联网下载）')
+  else
+    Log('离线载荷: 未找到 payload 目录，将联网下载');
   Log('共加载 ' + IntToStr(clbRuntimes.Items.Count) + ' 个运行库');
   UpdateDeveloperMode;
 end;
@@ -476,7 +491,7 @@ begin
   DisplayIdx := 0;
   for i := 0 to High(FAllRuntimes) do
   begin
-    if FAllRuntimes[i].Is64BitOnly and not Is64 then Continue;
+    if not VisibleOnHost(FAllRuntimes[i], Is64) then Continue;
     if clbRuntimes.Checked[DisplayIdx] then
       TotalMB := TotalMB + FAllRuntimes[i].SizeMB;
     Inc(DisplayIdx);
@@ -514,7 +529,7 @@ begin
   DisplayIdx := 0;
   for i := 0 to High(FAllRuntimes) do
   begin
-    if FAllRuntimes[i].Is64BitOnly and not Is64 then Continue;
+    if not VisibleOnHost(FAllRuntimes[i], Is64) then Continue;
     if clbRuntimes.Checked[DisplayIdx] then
     begin
       Inc(Count);
@@ -525,15 +540,62 @@ begin
   end;
 end;
 
+function TMainForm.TryUseLocalPayload(RTIdx: Integer): Boolean;
+var
+  Src, Dst: string;
+begin
+  Result := False;
+  Src := FLocalPayloadDir + FAllRuntimes[RTIdx].FileName;
+  if not FileExists(Src) then Exit;
+
+  Dst := FTempDir + FAllRuntimes[RTIdx].FileName;
+  if not CopyFile(Src, Dst, False) then
+  begin
+    Log(Format('[WARN] 离线载荷复制失败，改走联网下载: %s',
+      [FAllRuntimes[RTIdx].Name]));
+    Exit;
+  end;
+
+  Log(Format('[本地] 命中离线载荷: %s', [FAllRuntimes[RTIdx].Name]));
+  if FDeveloperMode then
+  begin
+    Log('  [开发者] 源文件: ' + Src);
+    Log('  [开发者] 已复制到: ' + Dst);
+  end;
+  Result := True;
+end;
+
 procedure TMainForm.StartDownloads;
 var
   Selected: TIntegerArray;
+  NeedSelected: TIntegerArray;
   i, Concurrency, ActiveThreads, NextIndex: Integer;
   AllDone: Boolean;
   RTIdx: Integer;
 begin
   Selected := GetSelectedIndices;
+  FTotalSelected := Length(Selected);
   Concurrency := numConcurrency.Value;
+
+  { 离线预放：payload\ 里有的先复制到临时目录，剩下的才排队下载。
+    这样同一个 exe 既能离线跑（带 payload），也能联网跑（不带）。 }
+  if Length(Selected) > 0 then
+  begin
+    SetLength(NeedSelected, 0);
+    for i := 0 to High(Selected) do
+    begin
+      if TryUseLocalPayload(Selected[i]) then
+        Inc(FCompletedCount)
+      else
+      begin
+        SetLength(NeedSelected, Length(NeedSelected) + 1);
+        NeedSelected[High(NeedSelected)] := Selected[i];
+      end;
+    end;
+    Log(Format('离线载荷命中 %d 个 / 仍需联网下载 %d 个',
+      [FCompletedCount, Length(NeedSelected)]));
+    Selected := NeedSelected;
+  end;
 
   SetLength(FDownloadThreads, Length(Selected));
   for i := 0 to High(FDownloadThreads) do
@@ -575,7 +637,7 @@ begin
           begin
             Inc(FCompletedCount);
             Log(Format('[OK] 下载完成: %s (%d/%d)',
-              [FAllRuntimes[Selected[i]].Name, FCompletedCount, Length(Selected)]));
+              [FAllRuntimes[Selected[i]].Name, FCompletedCount, FTotalSelected]));
             if FDeveloperMode then
             begin
               Log(Format('  [开发者] 文件大小: %s', [FormatSize(FDownloadThreads[i].DownloadedKB)]));

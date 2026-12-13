@@ -1,108 +1,151 @@
 # FullWinRT
 
-一键下载并安装 Windows 全部运行库的工具。支持 .NET Framework、.NET Core/.NET 5+、VC++ Redistributable、DirectX、Windows App Runtime 等全系列运行库，自动检测、并发下载、静默安装。
+**Windows 运行库一键下载安装器** —— Lazarus / FreePascal 编写的 Win64 GUI 工具。
 
-## ✨ 功能特性
+勾选需要的运行库 → 并发下载 → 静默安装，全流程在图形界面里完成，不用碰命令行。
 
-- 📦 **35+ 运行库**：覆盖 .NET Framework 3.5 ~ 4.8.1、.NET Core 3.1、.NET 6/8/9/10、VC++ 2005~2022、DirectX 9.0c、Windows App Runtime、WebView2 等
-- ⚡ **并发下载**：多线程并发下载，支持自定义并发数
-- 🔧 **静默安装**：下载完成后自动顺序静默安装，无需人工干预
-- 📊 **实时进度**：显示每个运行库的下载/安装状态、总进度
-- 💾 **开发者模式**：显示下载 URL、文件路径、程序输出等调试信息
-- 📝 **日志导出**：支持导出安装日志和安装命令
-- 🔄 **断点续传**：临时目录缓存，支持中断后继续
-- 🪟 **无控制台窗口**：纯 GUI 应用，无黑框弹窗
+![界面](docs/screenshot_main.png)
 
-## 🖥️ 系统要求
+---
 
-- **操作系统**：Windows 10 / Windows 11（x64）
-- **运行环境**：需要 FreePascal 编译环境（Lazarus IDE）
-- **磁盘空间**：约 500MB 临时空间（下载RT安装包）
+## 特性
 
-## 🚀 编译方法
+| | |
+|---|---|
+| **47 个运行库条目** | .NET Framework / .NET 现代版 / VC++ 运行库 / Windows App Runtime / DirectX / WebView2 |
+| **架构自动过滤** | ARM64 专属项在 x64 机器上自动隐藏（x64 机器显示 41 项） |
+| **并发下载** | 可调并发数（默认 3），每个运行库独立进度 |
+| **断点续传** | 临时目录缓存，中断后继续，不重复下载 |
+| **静默安装** | 下载完成后按顺序自动静默安装，无需人工干预 |
+| **离线载荷** | exe 同级放 `payload\` 目录，命中则完全不联网 |
+| **日志 / 命令导出** | 可导出安装日志与可复现的安装批处理 |
+| **无黑框** | `{$apptype gui}`，纯 GUI 程序，不弹控制台 |
 
-### 使用 Lazarus IDE
+## 运行库分类
 
-1. 下载并安装 [Lazarus IDE](https://www.lazarus-ide.org/)（含 FreePascal 编译器）
-2. 打开 `FullWinRT.lpi`
-3. 菜单 `运行` → `编译`（或按 F9）
-4. 编译产物在项目根目录 `FullWinRT.exe`
+| 类别 | 条目数 | 内容 |
+|---|---|---|
+| `.NET Framework` | 7 | 3.5 SP1 / 4.0 / 4.5.2 / 4.6.2 / 4.7.2 / 4.8 / 4.8.1 |
+| `.NET Modern` | 21 | Core 3.1、.NET 5 / 6 / 7 / 8 / 9 / 10（x64 / x86 / ARM64） |
+| `VC++ Redist` | 13 | 2005 SP1 / 2008 SP1 / 2010 SP1 / 2012 U4 / 2013 U5 / 2015-2022（x64 / x86 / ARM64） |
+| `Windows App Runtime` | 3 | 1.5 (x64) / 1.7 (x64) / 1.7 (ARM64) |
+| `DirectX` | 1 | 9.0c (June 2010) |
+| `WebView2` | 1 | 自动检测 x64 / x86 |
+| `Other` | 1 | XNA Framework 4.0（老游戏用） |
 
-### 使用命令行
+## 系统要求
 
-```bash
-# 安装 Lazarus 后，使用 lazbuild 编译
-lazbuild FullWinRT.lpi
+| | |
+|---|---|
+| **系统** | Windows 10 / 11（x64 / ARM64，按架构自动过滤） |
+| **权限** | 安装运行库需要管理员权限（程序会主动提示并请求提权重启） |
+| **临时空间** | 按勾选项，最大约 1.7 GB（默认勾选约 41 项） |
+| **网络** | 默认从 Microsoft 官方地址下载；也可使用离线 `payload\` 目录 |
 
-# 或直接使用 fpc
-fpc FullWinRT.lpr
+## 构建
+
+要求 **Lazarus IDE**（含 FreePascal 编译器），目标 **Win64**。
+
+```powershell
+.\build.ps1
 ```
 
-## 📖 使用方法
+`build.ps1` **不含任何机器专用路径**：
+
+1. 扫描常见位置找 `lazbuild.exe`（`C:\lazarus`、`%ProgramFiles%\Lazarus`、
+   `%LOCALAPPDATA%\Programs\Lazarus`、`D:\Programs\lazarus` …）
+2. 在 `<lazarus>\fpc\<版本>\bin\x86_64-win64\` 下找 `fpc.exe` 并加入 `PATH`
+   （lazbuild 在 PATH 里找不到 fpc 会直接报
+   `InitializeFppkg failed: Could not find a fpc executable in the PATH`）
+3. 以 `--ws=win32` 调用 lazbuild
+
+> ⚠️ **部件是 `win32` 而不是 `win64`** —— Lazarus 3.x 没有独立的 win64 部件，
+> 64 位目标由 `.lpi` 里的 `TargetOS=win64` / `TargetCPU=x86_64` 决定。
+> 传 `--ws=win64` 会报 `Can't find unit AllLCLIntfUnits`。
+
+手工等价命令：
+
+```powershell
+lazbuild --ws=win32 FullWinRT.lpi
+```
+
+用 Lazarus IDE 打开 `FullWinRT.lpi` 直接编译也可以。
+
+## 使用
 
 1. 运行 `FullWinRT.exe`
-2. 在列表中勾选需要安装的运行库（默认全选）
-3. 点击「开始下载」按钮
-4. 等待下载完成后自动开始安装
-5. 全部完成后关闭程序即可
+2. 列表里勾选需要的运行库（默认全选；「全选/反选」按钮可一键切换）
+3. 需要的话在「下载设置」里调整并发下载数
+4. 点「开始下载并安装」
+5. 下载完自动进入静默安装；全部完成后按提示重启
 
-### 菜单功能
+### 菜单
 
 - **文件** → 退出 / 导出日志 / 导出安装命令
-- **工具** → 选项（开发者模式开关）
+- **工具** → 选项（开发者模式：显示下载 URL、文件路径、程序输出）
 
-## 🛠️ 技术栈
+### 离线载荷
 
-- **语言**：FreePascal (Object Pascal)
-- **IDE**：Lazarus
-- **GUI 框架**：LCL (Lazarus Component Library)
-- **网络**：WinINet API（Windows 原生网络库）
-- **多线程**：TThread 自定义下载线程
-- **UI 效果**：自绘 Acrylic 毛玻璃、高 DPI 适配
+把离线安装包放到 exe 同级的 `payload\` 目录（**目录名必须是 `payload`**，且与 exe 同级）：
 
-## 📁 项目结构
+```
+<FullWinRT.exe 所在目录>\
+    FullWinRT.exe
+    payload\
+        dotnet8-desktop-x64.exe
+        vc_redist.x64.exe
+        ...
+```
+
+日志区出现「离线载荷: <路径>（命中则不再联网下载）」即表示识别成功，
+命中的项直接复制安装，缺的才联网下载。
+
+详见 [docs/payload-README.md](docs/payload-README.md)。
+
+## 目录结构
 
 ```
 FullWinRT/
-├── FullWinRT.lpr        # 项目入口
-├── FullWinRT.lpi        # Lazarus 项目配置
-├── FullWinRT.manifest   # 应用清单（高 DPI、管理员权限）
-├── main.pas              # 主窗体逻辑
-├── main.lfm              # 主窗体布局
-├── runtimes.pas          # 运行库定义（名称、下载 URL、安装参数）
-├── downloadthread.pas    # 下载线程（并发下载、进度回调）
-├── utils.pas             # 工具函数（日志、文件操作等）
-├── logo.ico              # 应用图标
-├── logo.rc               # 图标资源脚本
-└── README.md             # 项目说明
+├── FullWinRT.lpr          程序入口（GUI 子系统、Per-Monitor V2 DPI）
+├── FullWinRT.lpi          Lazarus 项目配置
+├── FullWinRT.manifest     应用清单（Win10/11 兼容性声明）
+├── main.pas / main.lfm    主窗体逻辑与布局
+├── runtimes.pas           运行库定义（名称 / URL / 大小 / 安装参数 / 架构）
+├── downloadthread.pas     下载线程（并发、进度回调）
+├── utils.pas              工具函数（日志、文件、提权重启）
+├── logo.ico / logo.rc     图标
+├── build.ps1              构建脚本（自动定位 Lazarus + FPC）
+├── tools/
+│   ├── payload_urls.tsv   离线载荷清单（文件名 / URL / 精确字节数）
+│   ├── gen_payload_list.py 生成上面那份清单
+│   └── fetch_payload.sh   服务器端批量抓取（断点续传 + 重试）
+└── docs/
+    ├── screenshot_main.png
+    └── payload-README.md
 ```
 
-## 🔧 运行库列表
+## 离线载荷工具
 
-| 类别 | 包含版本 |
-|------|----------|
-| .NET Framework | 3.5 SP1, 4.0, 4.5.2, 4.6.2, 4.7.2, 4.8, 4.8.1 |
-| .NET Desktop Runtime | Core 3.1, 6.0, 8.0, 9.0, 10.0 (x64/x86) |
-| .NET Runtime | 8.0, 9.0, 10.0 (x64) |
-| VC++ Redistributable | 2005 SP1, 2008 SP1, 2010 SP1, 2012 Update 4, 2013 Update 5, 2015-2022 (x64/x86) |
-| DirectX | 9.0c (June 2010) |
-| Windows App Runtime | 1.5 (x64) |
-| WebView2 | 最新版 |
+`tools/` 下三个脚本用于在服务器上准备离线安装包：
 
-## 📄 许可证
+```bash
+# 1) 重新生成清单（抓取 Microsoft 官方 release-metadata）
+python3 tools/gen_payload_list.py > tools/payload_urls.tsv
 
-[MIT License](LICENSE)
+# 2) 按清单批量下载（断点续传，失败自动重试）
+bash tools/fetch_payload.sh tools/payload_urls.tsv ./payload 6
+```
 
-## ⚠️ 免责声明
+`gen_payload_list.py` 里记录了为什么不能直接用 `runtimes.pas` 的 URL：
+`aka.ms/dotnet-core/3.1/...` 现在指向 `cn.bing.com`（3.1 已 EOL），
+`dotnetfx35.exe` / `xnafx40.msi` 已下架（400），
+`fwlink/?linkid=780597` 只给 1.4 MB 的联网安装器而非离线包。
 
-本工具仅用于方便用户安装官方运行库，所有运行库均从 Microsoft 官方服务器下载，本工具不持有、不修改任何运行库安装包。使用本工具即表示您同意各运行库的官方许可协议。
+## 许可
 
-## 🤝 贡献
+MIT License —— 见 [LICENSE](LICENSE)。
 
-欢迎提交 Issue 和 Pull Request！
+Copyright (c) 2026 Slexion
 
-1. Fork 本仓库
-2. 创建特性分支 (`git checkout -b feature/AmazingFeature`)
-3. 提交更改 (`git commit -m 'Add some AmazingFeature'`)
-4. 推送到分支 (`git push origin feature/AmazingFeature`)
-5. 开启 Pull Request
+> 所有运行库均从 Microsoft 官方渠道下载，本工具不持有、不修改任何安装包。
+> 使用本工具即表示你同意各运行库的官方许可协议。

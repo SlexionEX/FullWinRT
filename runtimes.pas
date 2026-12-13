@@ -5,7 +5,7 @@ unit runtimes;
 interface
 
 uses
-  Classes, SysUtils;
+  Classes, SysUtils, Windows;
 
 type
   TRuntimeItem = record
@@ -17,11 +17,18 @@ type
     Is64BitOnly: Boolean;
     SizeMB: Integer;
     DefaultSelected: Boolean;
+    { 目标架构：'' / 'any' = 通用；'arm64' = 只在 ARM64 系统上可见。
+      x64/x86 包在 ARM64 上走仿真仍可安装，所以通用项不做限制。 }
+    Arch: string;
   end;
 
   TRuntimeArray = array of TRuntimeItem;
 
 function GetAllRuntimes: TRuntimeArray;
+{ 本机原生架构：'x64' / 'x86' / 'arm64' / 'unknown' }
+function HostArchName: string;
+{ 该条目是否应在当前系统上显示（架构 + 64 位两项检查） }
+function VisibleOnHost(const AItem: TRuntimeItem; AIs64: Boolean): Boolean;
 
 implementation
 
@@ -29,7 +36,7 @@ function GetAllRuntimes: TRuntimeArray;
 var
   i: Integer;
 begin
-  SetLength(Result, 36);
+  SetLength(Result, 47);
 
   // ========== .NET Framework（传统桌面）==========
   Result[0].Name := '.NET Framework 3.5 SP1 [Win10/11系统内置，建议从Windows功能启用]';
@@ -58,12 +65,13 @@ begin
   Result[2].SizeMB := 66;
 
   Result[3].Name := '.NET Framework 4.6.2';
-  Result[3].URL := 'https://go.microsoft.com/fwlink/?linkid=780597';
+  { linkid=780597 是联网 stub（web installer），断网必失败；780600 才是 62 MB 离线包 }
+  Result[3].URL := 'https://go.microsoft.com/fwlink/?linkid=780600';
   Result[3].FileName := 'ndp462.exe';
   Result[3].SilentArgs := '/quiet /norestart /ceipconsent';
   Result[3].Category := '.NET Framework';
   Result[3].Is64BitOnly := False;
-  Result[3].SizeMB := 59;
+  Result[3].SizeMB := 62;
 
   Result[4].Name := '.NET Framework 4.7.2';
   Result[4].URL := 'https://go.microsoft.com/fwlink/?linkid=863265';
@@ -332,6 +340,103 @@ begin
   Result[35].Is64BitOnly := False;
   Result[35].SizeMB := 2;
 
+  // ========== .NET 5.0 / 7.0（均已 EOL，但 2021-2023 的桌面程序仍大量依赖）==========
+  Result[36].Name := '.NET 5.0 Desktop Runtime (x64)';
+  Result[36].URL := 'https://aka.ms/dotnet/5.0/windowsdesktop-runtime-win-x64.exe';
+  Result[36].FileName := 'dotnet5-desktop-x64.exe';
+  Result[36].SilentArgs := '/install /quiet /norestart';
+  Result[36].Category := '.NET Modern';
+  Result[36].Is64BitOnly := True;
+  Result[36].SizeMB := 53;
+
+  Result[37].Name := '.NET 5.0 Desktop Runtime (x86)';
+  Result[37].URL := 'https://aka.ms/dotnet/5.0/windowsdesktop-runtime-win-x86.exe';
+  Result[37].FileName := 'dotnet5-desktop-x86.exe';
+  Result[37].SilentArgs := '/install /quiet /norestart';
+  Result[37].Category := '.NET Modern';
+  Result[37].Is64BitOnly := False;
+  Result[37].SizeMB := 47;
+
+  Result[38].Name := '.NET 7.0 Desktop Runtime (x64)';
+  Result[38].URL := 'https://aka.ms/dotnet/7.0/windowsdesktop-runtime-win-x64.exe';
+  Result[38].FileName := 'dotnet7-desktop-x64.exe';
+  Result[38].SilentArgs := '/install /quiet /norestart';
+  Result[38].Category := '.NET Modern';
+  Result[38].Is64BitOnly := True;
+  Result[38].SizeMB := 55;
+
+  Result[39].Name := '.NET 7.0 Desktop Runtime (x86)';
+  Result[39].URL := 'https://aka.ms/dotnet/7.0/windowsdesktop-runtime-win-x86.exe';
+  Result[39].FileName := 'dotnet7-desktop-x86.exe';
+  Result[39].SilentArgs := '/install /quiet /norestart';
+  Result[39].Category := '.NET Modern';
+  Result[39].Is64BitOnly := False;
+  Result[39].SizeMB := 51;
+
+  // ========== ARM64（Windows on ARM；只在 ARM64 系统上显示）==========
+  Result[40].Name := '.NET 6.0 Desktop Runtime (ARM64) [LTS]';
+  Result[40].URL := 'https://aka.ms/dotnet/6.0/windowsdesktop-runtime-win-arm64.exe';
+  Result[40].FileName := 'dotnet6-desktop-arm64.exe';
+  Result[40].SilentArgs := '/install /quiet /norestart';
+  Result[40].Category := '.NET Modern';
+  Result[40].Is64BitOnly := True;
+  Result[40].SizeMB := 49;
+  Result[40].Arch := 'arm64';
+
+  Result[41].Name := '.NET 8.0 Desktop Runtime (ARM64) [LTS]';
+  Result[41].URL := 'https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-arm64.exe';
+  Result[41].FileName := 'dotnet8-desktop-arm64.exe';
+  Result[41].SilentArgs := '/install /quiet /norestart';
+  Result[41].Category := '.NET Modern';
+  Result[41].Is64BitOnly := True;
+  Result[41].SizeMB := 52;
+  Result[41].Arch := 'arm64';
+
+  Result[42].Name := '.NET 9.0 Desktop Runtime (ARM64)';
+  Result[42].URL := 'https://aka.ms/dotnet/9.0/windowsdesktop-runtime-win-arm64.exe';
+  Result[42].FileName := 'dotnet9-desktop-arm64.exe';
+  Result[42].SilentArgs := '/install /quiet /norestart';
+  Result[42].Category := '.NET Modern';
+  Result[42].Is64BitOnly := True;
+  Result[42].SizeMB := 54;
+  Result[42].Arch := 'arm64';
+
+  Result[43].Name := '.NET 10.0 Desktop Runtime (ARM64) [最新]';
+  Result[43].URL := 'https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-arm64.exe';
+  Result[43].FileName := 'dotnet10-desktop-arm64.exe';
+  Result[43].SilentArgs := '/install /quiet /norestart';
+  Result[43].Category := '.NET Modern';
+  Result[43].Is64BitOnly := True;
+  Result[43].SizeMB := 52;
+  Result[43].Arch := 'arm64';
+
+  Result[44].Name := 'VC++ 2015-2022 (ARM64)';
+  Result[44].URL := 'https://aka.ms/vs/17/release/vc_redist.arm64.exe';
+  Result[44].FileName := 'vc_redist.arm64.exe';
+  Result[44].SilentArgs := '/install /quiet /norestart';
+  Result[44].Category := 'VC++ Redist';
+  Result[44].Is64BitOnly := True;
+  Result[44].SizeMB := 11;
+  Result[44].Arch := 'arm64';
+
+  // 1.5 与 1.7 是 side-by-side 的两个运行时，保留 1.5 不冲突
+  Result[45].Name := 'Windows App Runtime 1.7 (x64)';
+  Result[45].URL := 'https://aka.ms/windowsappsdk/1.7/latest/windowsappruntimeinstall-x64.exe';
+  Result[45].FileName := 'windowsappruntime17-x64.exe';
+  Result[45].SilentArgs := '--quiet --norestart';
+  Result[45].Category := 'Windows App Runtime';
+  Result[45].Is64BitOnly := True;
+  Result[45].SizeMB := 68;
+
+  Result[46].Name := 'Windows App Runtime 1.7 (ARM64)';
+  Result[46].URL := 'https://aka.ms/windowsappsdk/1.7/latest/windowsappruntimeinstall-arm64.exe';
+  Result[46].FileName := 'windowsappruntime17-arm64.exe';
+  Result[46].SilentArgs := '--quiet --norestart';
+  Result[46].Category := 'Windows App Runtime';
+  Result[46].Is64BitOnly := True;
+  Result[46].SizeMB := 68;
+  Result[46].Arch := 'arm64';
+
   // 批量设置默认勾选：先全部设为True，再把易出错的设为False
   for i := 0 to Length(Result) - 1 do
     Result[i].DefaultSelected := True;
@@ -344,6 +449,63 @@ begin
        Result[i].Name.Contains('XNA') then
       Result[i].DefaultSelected := False;
   end;
+end;
+
+type
+  TIsWow64Process2Fn = function(hProcess: THandle; var ProcessMachine: WORD;
+    var NativeMachine: WORD): BOOL; stdcall;
+
+{ 本机原生架构。
+  ⚠️ 本程序是 x64 的，在 ARM64 Windows 上走仿真运行：
+  用 PROCESSOR_ARCHITECTURE 环境变量或 GetSystemInfo 都会看到 AMD64（= 进程架构），
+  拿它判断会把 ARM64 机器误判成 x64，导致 ARM64 那几项永远不显示。
+  IsWow64Process2 的 NativeMachine 才是真实机型。 }
+function HostArchName: string;
+const
+  IMAGE_FILE_MACHINE_I386  = $014C;
+  IMAGE_FILE_MACHINE_AMD64 = $8664;
+  IMAGE_FILE_MACHINE_ARM64 = $AA64;
+var
+  Fn: TIsWow64Process2Fn;
+  ProcMachine, NativeMachine: WORD;
+  SI: SYSTEM_INFO;
+begin
+  Fn := nil;
+  Pointer(Fn) := GetProcAddress(GetModuleHandle('kernel32.dll'),
+    'IsWow64Process2');
+  if Assigned(Fn) then
+  begin
+    ProcMachine := 0;
+    NativeMachine := 0;
+    if Fn(GetCurrentProcess, ProcMachine, NativeMachine) then
+    begin
+      case NativeMachine of
+        IMAGE_FILE_MACHINE_ARM64: Exit('arm64');
+        IMAGE_FILE_MACHINE_AMD64: Exit('x64');
+        IMAGE_FILE_MACHINE_I386:  Exit('x86');
+      end;
+      Exit('unknown');
+    end;
+  end;
+  { 兜底：Win10 1709 之前没有 IsWow64Process2 }
+  GetNativeSystemInfo(@SI);
+  case SI.wProcessorArchitecture of
+    9:  Result := 'x64';
+    0:  Result := 'x86';
+    12: Result := 'arm64';
+  else
+    Result := 'unknown';
+  end;
+end;
+
+function VisibleOnHost(const AItem: TRuntimeItem; AIs64: Boolean): Boolean;
+var
+  Host: string;
+begin
+  if AItem.Is64BitOnly and not AIs64 then Exit(False);
+  if (AItem.Arch = '') or (AItem.Arch = 'any') then Exit(True);
+  Host := HostArchName;
+  Result := AItem.Arch = Host;
 end;
 
 end.
